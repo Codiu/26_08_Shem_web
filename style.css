@@ -3403,6 +3403,67 @@ body.modal-open .floating-cart-widget {
   width: 100%;
 }
 
+.checkout-manual-fallback {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.manual-fallback-note {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.manual-fallback-email {
+  color: var(--accent-blue);
+  font-weight: 600;
+  text-decoration: underline;
+  word-break: break-word;
+}
+
+.manual-fallback-email:hover {
+  color: var(--accent-hover);
+}
+
+.btn-copy-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--text-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-copy-order:hover {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+  background: rgba(2, 132, 199, 0.04);
+}
+
+.btn-copy-order.copied {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.08);
+  color: #15803d;
+}
+
 
 /* ==========================================================================
    11. HOME PAGE SPECIFIC STYLES (THE HYBRID LAYOUT)

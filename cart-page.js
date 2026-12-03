@@ -17,6 +17,127 @@
     const orderTotalField = document.getElementById('orderTotalField');
     const submitBtn = document.getElementById('checkoutSubmitBtn');
     const orderSuccessView = document.getElementById('orderSuccessView');
+    const copyOrderBtn = document.getElementById('copyOrderBtn');
+    const manualOrderMailto = document.getElementById('manualOrderMailto');
+
+    function buildOrderPayload() {
+      const cart = window.Cart ? window.Cart.getCart() : [];
+      if (cart.length === 0) return null;
+
+      const totals = window.Cart.getCartTotals(cart);
+      const clientLastName = document.getElementById('clientLastName')?.value.trim() || '';
+      const clientFirstName = document.getElementById('clientFirstName')?.value.trim() || '';
+      const clientMiddleName = document.getElementById('clientMiddleName')?.value.trim() || '';
+      const clientPhone = document.getElementById('clientPhone')?.value.trim() || '';
+      const clientEmail = document.getElementById('clientEmail')?.value.trim() || '';
+      const clientZip = document.getElementById('clientZip')?.value.trim() || '';
+      const clientCity = document.getElementById('clientCity')?.value.trim() || '';
+      const clientAddress = document.getElementById('clientAddress')?.value.trim() || '';
+      const clientNotes = document.getElementById('clientNotes')?.value.trim() || '';
+
+      // Generate a chronological order ID (e.g. 260809-1523 for YYMMDD-HHMM)
+      const d = new Date();
+      const yy = d.getFullYear().toString().slice(-2);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      const orderId = `${yy}${mm}${dd}-${hh}${min}`;
+
+      let fullMessage = `📦 СОСТАВ ЗАКАЗА №${orderId}:\n`;
+      fullMessage += `-------------------------------------------\n`;
+      cart.forEach((item, index) => {
+        const qty = item.quantity || 1;
+        const itemSum = item.price * qty;
+        fullMessage += `${index + 1}. ${item.title} (${qty} шт. x ${item.price} ₽)\n   Стоимость: ${itemSum} ₽\n`;
+      });
+      fullMessage += `-------------------------------------------\n`;
+      fullMessage += `💰 ИТОГО: ${totals.formattedTotal}\n\n`;
+
+      const fullName = `${clientLastName} ${clientFirstName} ${clientMiddleName}`.trim() || '(не указано)';
+      const addressLine = [clientZip, clientCity ? `г. ${clientCity}` : '', clientAddress].filter(Boolean).join(', ') || '(не указано)';
+
+      fullMessage += `👤 КОНТАКТНЫЕ ДАННЫЕ:\n`;
+      fullMessage += `-------------------------------------------\n`;
+      fullMessage += `Покупатель: ${fullName}\n`;
+      fullMessage += `Телефон: ${clientPhone || '(не указано)'}\n`;
+      fullMessage += `Email: ${clientEmail || '(не указано)'}\n\n`;
+
+      fullMessage += `🚚 ДОСТАВКА:\n`;
+      fullMessage += `-------------------------------------------\n`;
+      fullMessage += `Адрес: ${addressLine}\n`;
+
+      if (clientNotes) {
+        fullMessage += `\n📝 ПРИМЕЧАНИЯ К ЗАКАЗУ:\n`;
+        fullMessage += `-------------------------------------------\n`;
+        fullMessage += `${clientNotes}\n`;
+      }
+
+      return {
+        orderId,
+        clientFirstName,
+        clientLastName,
+        clientPhone,
+        clientEmail,
+        totals,
+        fullMessage
+      };
+    }
+
+    async function copyTextToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (!ok) {
+        throw new Error('Clipboard copy failed');
+      }
+    }
+
+    if (copyOrderBtn) {
+      const defaultHtml = copyOrderBtn.innerHTML;
+      let resetTimer = null;
+
+      copyOrderBtn.addEventListener('click', async () => {
+        const order = buildOrderPayload();
+        if (!order) {
+          alert('Ваша корзина пуста.');
+          return;
+        }
+        try {
+          await copyTextToClipboard(order.fullMessage);
+          copyOrderBtn.classList.add('copied');
+          copyOrderBtn.innerHTML = '<span>✓ Заказ скопирован в буфер</span>';
+          clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => {
+            copyOrderBtn.classList.remove('copied');
+            copyOrderBtn.innerHTML = defaultHtml;
+          }, 3000);
+        } catch (err) {
+          console.error('Copy failed:', err);
+          alert('Не удалось скопировать автоматически. Выделите данные вручную.');
+        }
+      });
+    }
+
+    if (manualOrderMailto) {
+      manualOrderMailto.addEventListener('click', () => {
+        const order = buildOrderPayload();
+        if (!order) return;
+        const subject = encodeURIComponent(`Заказ книг №${order.orderId}`);
+        const body = encodeURIComponent(order.fullMessage.replace(/\n/g, '\r\n'));
+        manualOrderMailto.setAttribute('href', `mailto:vfpz1@yandex.ru?subject=${subject}&body=${body}`);
+      });
+    }
 
     function renderCartPage() {
       if (!window.Cart) return;
@@ -120,66 +241,21 @@
       checkoutForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        const cart = window.Cart.getCart();
-        if (cart.length === 0) {
+        const order = buildOrderPayload();
+        if (!order) {
           alert('Ваша корзина пуста.');
           return;
         }
 
-        const totals = window.Cart.getCartTotals(cart);
-
-        // Build textual structured order list
-        let orderSummaryText = `СОСТАВ ЗАКАЗА (КНИГИ):\n`;
-        orderSummaryText += `==============================\n`;
-        cart.forEach((item, index) => {
-          const itemSum = item.price * item.quantity;
-          orderSummaryText += `${index + 1}. «${item.title}» — ${item.quantity} шт. х ${item.price} ₽ = ${itemSum} ₽\n`;
-        });
-        orderSummaryText += `==============================\n`;
-        orderSummaryText += `ИТОГО К ОПЛАТЕ: ${totals.formattedTotal} (${totals.count} товаров)\n`;
-
-        const clientLastName = document.getElementById('clientLastName')?.value || '';
-        const clientFirstName = document.getElementById('clientFirstName')?.value || '';
-        const clientMiddleName = document.getElementById('clientMiddleName')?.value || '';
-        const clientPhone = document.getElementById('clientPhone')?.value || '';
-        const clientEmail = document.getElementById('clientEmail')?.value || '';
-        const clientZip = document.getElementById('clientZip')?.value || '';
-        const clientCity = document.getElementById('clientCity')?.value || '';
-        const clientAddress = document.getElementById('clientAddress')?.value || '';
-        const clientNotes = document.getElementById('clientNotes')?.value || '';
-
-        // Generate a chronological order ID (e.g. 260809-1523 for YYMMDD-HHMM)
-        const d = new Date();
-        const yy = d.getFullYear().toString().slice(-2);
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        const hh = String(d.getHours()).padStart(2, '0');
-        const min = String(d.getMinutes()).padStart(2, '0');
-        const orderId = `${yy}${mm}${dd}-${hh}${min}`;
-
-        let fullMessage = `📦 СОСТАВ ЗАКАЗА №${orderId}:\n`;
-        fullMessage += `-------------------------------------------\n`;
-        cart.forEach((item, index) => {
-          fullMessage += `${index + 1}. ${item.title}\n   Стоимость: ${item.price}\n`;
-        });
-        fullMessage += `-------------------------------------------\n`;
-        fullMessage += `💰 ИТОГО: ${totals.formattedTotal}\n\n`;
-
-        fullMessage += `👤 КОНТАКТНЫЕ ДАННЫЕ:\n`;
-        fullMessage += `-------------------------------------------\n`;
-        fullMessage += `Покупатель: ${clientLastName} ${clientFirstName} ${clientMiddleName}`.trim() + `\n`;
-        fullMessage += `Телефон: ${clientPhone}\n`;
-        fullMessage += `Email: ${clientEmail}\n\n`;
-
-        fullMessage += `🚚 ДОСТАВКА:\n`;
-        fullMessage += `-------------------------------------------\n`;
-        fullMessage += `Адрес: ${clientZip}, г. ${clientCity}, ${clientAddress}\n`;
-        
-        if (clientNotes) {
-          fullMessage += `\n📝 ПРИМЕЧАНИЯ К ЗАКАЗУ:\n`;
-          fullMessage += `-------------------------------------------\n`;
-          fullMessage += `${clientNotes}\n`;
-        }
+        const {
+          orderId,
+          clientFirstName,
+          clientLastName,
+          clientPhone,
+          clientEmail,
+          totals,
+          fullMessage
+        } = order;
 
         if (orderItemsField) orderItemsField.value = fullMessage;
         if (orderTotalField) orderTotalField.value = totals.formattedTotal;
