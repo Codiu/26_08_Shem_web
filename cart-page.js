@@ -162,30 +162,33 @@
 
           return `
             <div class="cart-item-row" data-id="${item.id}">
-              <div class="cart-item-info">
+              <div class="cart-item-thumb-wrap">
                 <img src="${item.thumb}" alt="${item.title}" class="cart-item-thumb" onerror="this.src='/assets/images/books/thumbs/volhvy.svg'">
-                <div class="cart-item-details">
-                  <h4 class="cart-item-title">${item.title}</h4>
-                  <span class="cart-item-unit-price">${formattedPrice} / шт.</span>
+              </div>
+
+              <div class="cart-item-details">
+                <h4 class="cart-item-title">${item.title}</h4>
+                <span class="cart-item-unit-price">${formattedPrice} / шт.</span>
+              </div>
+
+              <div class="cart-item-actions-bar">
+                <div class="cart-item-qty">
+                  <div class="qty-control">
+                    <button type="button" class="btn-qty-minus" data-id="${item.id}" aria-label="Уменьшить">-</button>
+                    <input type="number" class="qty-input" data-id="${item.id}" value="${item.quantity}" min="1" max="99" readonly>
+                    <button type="button" class="btn-qty-plus" data-id="${item.id}" aria-label="Увеличить">+</button>
+                  </div>
                 </div>
-              </div>
 
-              <div class="cart-item-qty">
-                <div class="qty-control">
-                  <button type="button" class="btn-qty-minus" data-id="${item.id}" aria-label="Уменьшить">-</button>
-                  <input type="number" class="qty-input" data-id="${item.id}" value="${item.quantity}" min="1" max="99" readonly>
-                  <button type="button" class="btn-qty-plus" data-id="${item.id}" aria-label="Увеличить">+</button>
+                <div class="cart-item-subtotal">
+                  <span class="subtotal-val">${formattedItemTotal}</span>
                 </div>
-              </div>
 
-              <div class="cart-item-subtotal">
-                <span class="subtotal-val">${formattedItemTotal}</span>
-              </div>
-
-              <div class="cart-item-remove">
-                <button type="button" class="btn-item-remove" data-id="${item.id}" title="Удалить из заказа">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                </button>
+                <div class="cart-item-remove">
+                  <button type="button" class="btn-item-remove" data-id="${item.id}" title="Удалить из заказа">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                  </button>
+                </div>
               </div>
             </div>
           `;
