@@ -429,3 +429,33 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+// Cookie Banner Consent (Variant A: Compact Bottom Notice + localStorage)
+document.addEventListener('DOMContentLoaded', () => {
+  const banner = document.getElementById('cookieBanner');
+  const acceptBtn = document.getElementById('cookieAcceptBtn');
+  if (!banner || !acceptBtn) return;
+
+  const STORAGE_KEY = 'shemshuk_cookie_accepted_v1';
+  let accepted = false;
+  try {
+    accepted = window.localStorage.getItem(STORAGE_KEY) === '1';
+  } catch (_) {}
+
+  if (!accepted) {
+    banner.hidden = false;
+    setTimeout(() => {
+      banner.classList.add('is-visible');
+    }, 350);
+  }
+
+  acceptBtn.addEventListener('click', () => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, '1');
+    } catch (_) {}
+    banner.classList.remove('is-visible');
+    setTimeout(() => {
+      banner.hidden = true;
+    }, 280);
+  });
+});
