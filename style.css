@@ -1569,13 +1569,6 @@ body.pearl-theme {
   }
 }
 
-#schoolKinescopePlayer {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
 .school-unmute-btn {
   display: none;
 }

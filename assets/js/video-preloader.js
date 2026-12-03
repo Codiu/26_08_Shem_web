@@ -1,6 +1,6 @@
 /**
  * Unified Video Preloader, Playback Coordinator & Mobile Focus Module
- * - School page (Kinescope): official IFrame API (muted autoplay + preload) + desktop Unmute pill.
+ * - School page (player.shemshuk.net): ?autoplay=1&muted=1 + postMessage desktop Unmute pill.
  * - Mobile Focus ([data-mobile-focus-video]): symmetric +-10% center band on <=768px for School ("always") & Blog ("ready-only").
  * - Home page: clean cover thumbnails + Lightbox modal with blurred cover & visible loading spinner/label.
  * - Blog & Post: Variant B inline player (auto-preload #1, hover/tap preloads rest without blank flash, LRU cap 4, 1 playing max).
@@ -158,6 +158,18 @@
     }
     if (!payload || typeof payload !== 'object') return;
 
+    // Also check School standalone player iframe
+    const schoolIframe = document.getElementById('schoolVideoPlayer');
+    if (schoolIframe && schoolIframe.contentWindow === event.source) {
+      if (payload.type === 'player:volumeChange' && payload.data) {
+        const unmuteBtn = document.getElementById('schoolUnmuteBtn');
+        if (unmuteBtn) {
+          unmuteBtn.hidden = !(Boolean(payload.data.muted) || payload.data.volume === 0);
+        }
+      }
+      return;
+    }
+
     let matchedSlot = null;
     slots.forEach((slot) => {
       if (slot.iframe && slot.iframe.contentWindow === event.source) {
@@ -303,83 +315,18 @@
     }
 
     // ------------------------------------------------------------------------
-    // 2) School Page: Kinescope IFrame API + Desktop Unmute Pill
+    // 2) School Page: player.shemshuk.net Unmute Control via postMessage API
     // ------------------------------------------------------------------------
-    const schoolPlayerHost = document.getElementById('schoolKinescopePlayer');
+    const schoolVideoPlayer = document.getElementById('schoolVideoPlayer');
     const schoolUnmuteBtn = document.getElementById('schoolUnmuteBtn');
-    if (schoolPlayerHost) {
-      const videoId = schoolPlayerHost.getAttribute('data-kinescope-id');
-      let kinescopeInitialized = false;
-
-      function mountFallbackSchoolIframe() {
-        if (kinescopeInitialized || schoolPlayerHost.querySelector('iframe')) return;
-        kinescopeInitialized = true;
-        const iframe = createVideoIframe(
-          `https://kinescope.io/embed/${videoId}?autoplay=1&muted=1&preload=true`,
-          'Русская жреческая школа',
-          false
-        );
-        schoolPlayerHost.replaceChildren(iframe);
-      }
-
-      if (videoId) {
-        window.onKinescopeIframeAPIReady = function (playerFactory) {
-          if (kinescopeInitialized) return;
-          kinescopeInitialized = true;
-
-          playerFactory.create('schoolKinescopePlayer', {
-            url: `https://kinescope.io/${videoId}`,
-            size: { width: '100%', height: '100%' },
-            behavior: {
-              autoPlay: true,
-              muted: true
-            }
-          }).then((player) => {
-            if (!schoolUnmuteBtn) return;
-
-            const syncUnmuteButton = (muted) => {
-              schoolUnmuteBtn.hidden = !muted;
-            };
-
-            syncUnmuteButton(true);
-            if (typeof player.isMuted === 'function') {
-              Promise.resolve(player.isMuted()).then((muted) => syncUnmuteButton(Boolean(muted))).catch(() => {});
-            }
-
-            if (player.Events && player.Events.VolumeChange) {
-              player.on(player.Events.VolumeChange, (ev) => {
-                if (ev && ev.data) {
-                  syncUnmuteButton(Boolean(ev.data.muted) || ev.data.volume === 0);
-                }
-              });
-            }
-
-            schoolUnmuteBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              if (typeof player.unmute === 'function') {
-                Promise.resolve(player.unmute()).then(() => {
-                  if (typeof player.setVolume === 'function') {
-                    return player.setVolume(1);
-                  }
-                }).catch(() => {});
-              }
-              syncUnmuteButton(false);
-            });
-          }).catch(() => {
-            kinescopeInitialized = false;
-            mountFallbackSchoolIframe();
-          });
-        };
-
-        const apiScript = document.createElement('script');
-        apiScript.src = 'https://player.kinescope.io/latest/iframe.player.js';
-        apiScript.async = true;
-        apiScript.onerror = mountFallbackSchoolIframe;
-        document.head.appendChild(apiScript);
-
-        // Safety timeout if Kinescope API CDN is blocked
-        setTimeout(mountFallbackSchoolIframe, 3500);
-      }
+    if (schoolVideoPlayer && schoolUnmuteBtn) {
+      schoolUnmuteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sendPlayerCommand(schoolVideoPlayer, 'player:unmute');
+        sendPlayerCommand(schoolVideoPlayer, 'player:setVolume', { volume: 1 });
+        sendPlayerCommand(schoolVideoPlayer, 'player:play');
+        schoolUnmuteBtn.hidden = true;
+      });
     }
 
     // ------------------------------------------------------------------------
