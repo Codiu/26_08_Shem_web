@@ -242,6 +242,8 @@
     // Checkout Form Submission (Self-hosted Order API)
     if (checkoutForm) {
       const ORDER_API_URL = 'https://api.shemshuk.net/api/order';
+      const HEALTH_API_URL = 'https://api.shemshuk.net/api/health';
+      const MANUAL_FALLBACK_SUFFIX = 'попробуйте позже или отправьте заказ вручную - скопировав корзину в письмо ниже.';
       const defaultSubmitHtml = submitBtn ? submitBtn.innerHTML : '<span>Подтвердить заказ</span>';
       const checkoutStatus = document.getElementById('checkoutStatus');
       const phoneInput = document.getElementById('clientPhone');
@@ -338,6 +340,14 @@
           return;
         }
 
+        if (!navigator.onLine) {
+          setCheckoutStatus(
+            'error',
+            `Нет подключения к интернету. Проверьте сеть и ${MANUAL_FALLBACK_SUFFIX}`
+          );
+          return;
+        }
+
         const {
           orderId,
           clientFirstName,
@@ -370,11 +380,62 @@
           website: websiteTrap
         };
 
-        const controller = new AbortController();
-        const slowTimerId = setTimeout(() => {
-          setCheckoutStatus('info', 'Связь медленная, ждём ответ сервера...');
-        }, 5000);
-        const timeoutId = setTimeout(() => controller.abort(), 18000);
+        const orderController = new AbortController();
+        let currentHealthController = null;
+        let orderSettled = false;
+        let abortReason = '';
+        let probeTimerId = null;
+        let healthTimeoutId = null;
+
+        const onOffline = () => {
+          if (orderSettled) return;
+          abortReason = 'offline';
+          orderController.abort();
+        };
+        window.addEventListener('offline', onOffline);
+
+        async function runHealthProbe() {
+          if (orderSettled) return;
+
+          currentHealthController = new AbortController();
+          const controller = currentHealthController;
+          clearTimeout(healthTimeoutId);
+          healthTimeoutId = setTimeout(() => controller.abort(), 4000);
+
+          try {
+            const healthRes = await fetch(HEALTH_API_URL, {
+              method: 'GET',
+              cache: 'no-store',
+              signal: controller.signal
+            });
+            const healthData = healthRes.ok ? await healthRes.json() : null;
+
+            if (orderSettled) return;
+
+            if (healthRes.ok && healthData && healthData.ok) {
+              setCheckoutStatus('info', 'Соединение с сервером есть, ждём отправку письма...');
+              probeTimerId = setTimeout(runHealthProbe, 5000);
+            } else {
+              abortReason = 'health_failed';
+              orderController.abort();
+            }
+          } catch (_) {
+            if (!orderSettled) {
+              abortReason = 'health_failed';
+              orderController.abort();
+            }
+          } finally {
+            clearTimeout(healthTimeoutId);
+          }
+        }
+
+        probeTimerId = setTimeout(runHealthProbe, 5000);
+
+        const safetyTimerId = setTimeout(() => {
+          if (orderSettled) return;
+          abortReason = 'timeout';
+          orderController.abort();
+        }, 60000);
 
         try {
           const response = await fetch(ORDER_API_URL, {
@@ -383,7 +444,7 @@
               'Content-Type': 'application/json'
             },
             body: JSON.stringify(payload),
-            signal: controller.signal
+            signal: orderController.signal
           });
 
           let data = null;
@@ -394,6 +455,7 @@
           }
 
           if (response.ok && data && data.ok) {
+            orderSettled = true;
             clearCheckoutStatus();
             window.Cart.clearCart();
 
@@ -411,26 +473,35 @@
           err.httpStatus = response.status;
           throw err;
         } catch (error) {
+          orderSettled = true;
           console.error('Submission error:', error);
-          const isTimeout = error && error.name === 'AbortError';
-          const isOffline = !navigator.onLine || (error && error.name === 'TypeError');
 
-          if (isTimeout) {
-            setCheckoutStatus(
-              'warning',
-              'Ответ от сервера не пришёл вовремя. Возможно, заказ уже оформился - проверьте вашу почту (и папку «Спам»). Если письма нет через 1-2 минуты, нажмите «Подтвердить заказ» ещё раз или скопируйте заказ вручную ниже.'
-            );
-          } else if (isOffline) {
+          if (abortReason === 'offline' || !navigator.onLine) {
             setCheckoutStatus(
               'error',
-              'Нет связи с сервером. Проверьте подключение к интернету и попробуйте снова, либо скопируйте заказ вручную ниже.'
+              `Нет подключения к интернету. Проверьте сеть и ${MANUAL_FALLBACK_SUFFIX}`
+            );
+          } else if (abortReason === 'health_failed') {
+            setCheckoutStatus(
+              'error',
+              `Связь с сервером потеряна или слишком медленная. Проверьте интернет (или отключите VPN), ${MANUAL_FALLBACK_SUFFIX}`
+            );
+          } else if (abortReason === 'timeout' || (error && error.name === 'AbortError')) {
+            setCheckoutStatus(
+              'warning',
+              `Сервер не ответил в течение минуты. Возможно, заказ уже оформился - проверьте вашу почту (и папку «Спам»). Если письма нет, ${MANUAL_FALLBACK_SUFFIX}`
+            );
+          } else if (error && error.name === 'TypeError') {
+            setCheckoutStatus(
+              'error',
+              `Нет связи с сервером. Проверьте подключение к интернету и ${MANUAL_FALLBACK_SUFFIX}`
             );
           } else if (error && error.httpStatus === 429) {
             setCheckoutStatus('warning', error.message);
           } else {
             setCheckoutStatus(
               'error',
-              (error && error.message) || 'Не удалось отправить заказ. Попробуйте позже или скопируйте заказ вручную ниже.'
+              (error && error.message) || `Не удалось отправить заказ. Попробуйте позже или отправьте заказ вручную - скопировав корзину в письмо ниже.`
             );
           }
 
@@ -439,8 +510,14 @@
             submitBtn.innerHTML = defaultSubmitHtml;
           }
         } finally {
-          clearTimeout(timeoutId);
-          clearTimeout(slowTimerId);
+          orderSettled = true;
+          clearTimeout(probeTimerId);
+          clearTimeout(safetyTimerId);
+          clearTimeout(healthTimeoutId);
+          if (currentHealthController) {
+            currentHealthController.abort();
+          }
+          window.removeEventListener('offline', onOffline);
           isSubmitting = false;
         }
       });
