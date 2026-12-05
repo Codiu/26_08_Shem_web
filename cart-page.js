@@ -1,6 +1,6 @@
 /**
  * Cart & Checkout Page Controller
- * Handles table rendering, quantity updates, total calculations, and Web3Forms submission
+ * Handles table rendering, quantity updates, total calculations, and order API submission
  */
 
 (function () {
@@ -239,14 +239,102 @@
       });
     }
 
-    // Checkout Form Submission (Web3Forms AJAX)
+    // Checkout Form Submission (Self-hosted Order API)
     if (checkoutForm) {
+      const ORDER_API_URL = 'https://api.shemshuk.net/api/order';
+      const defaultSubmitHtml = submitBtn ? submitBtn.innerHTML : '<span>Подтвердить заказ</span>';
+      const checkoutStatus = document.getElementById('checkoutStatus');
+      const phoneInput = document.getElementById('clientPhone');
+      const zipInput = document.getElementById('clientZip');
+      const emailInput = document.getElementById('clientEmail');
+      let isSubmitting = false;
+
+      function setCheckoutStatus(type, message) {
+        if (!checkoutStatus) return;
+        checkoutStatus.className = `checkout-status is-${type}`;
+        checkoutStatus.textContent = message;
+        checkoutStatus.hidden = false;
+      }
+
+      function clearCheckoutStatus() {
+        if (!checkoutStatus) return;
+        checkoutStatus.hidden = true;
+        checkoutStatus.textContent = '';
+        checkoutStatus.className = 'checkout-status';
+      }
+
+      function markFieldInvalid(el, message) {
+        if (el) {
+          el.classList.add('is-invalid');
+          el.focus({ preventScroll: false });
+        }
+        setCheckoutStatus('error', message);
+      }
+
+      // Soft input sanitization so international formats stay allowed
+      if (phoneInput) {
+        phoneInput.addEventListener('input', () => {
+          const cleaned = phoneInput.value.replace(/[^0-9+\-()\s]/g, '').slice(0, 25);
+          if (phoneInput.value !== cleaned) {
+            phoneInput.value = cleaned;
+          }
+        });
+      }
+
+      if (zipInput) {
+        zipInput.addEventListener('input', () => {
+          const cleaned = zipInput.value.replace(/[^0-9A-Za-z\-\s]/g, '').slice(0, 12);
+          if (zipInput.value !== cleaned) {
+            zipInput.value = cleaned;
+          }
+        });
+      }
+
+      checkoutForm.addEventListener('input', (e) => {
+        const target = e.target;
+        if (target && target.classList) {
+          target.classList.remove('is-invalid');
+        }
+        if (!isSubmitting) {
+          clearCheckoutStatus();
+        }
+      });
+
+      function validateCheckoutFields(order) {
+        const digitsCount = (order.clientPhone.match(/\d/g) || []).length;
+        if (digitsCount < 7) {
+          markFieldInvalid(phoneInput, 'Проверьте номер телефона: введите не меньше 7 цифр.');
+          return false;
+        }
+
+        const email = order.clientEmail;
+        if (!email || /[^\x21-\x7E]/.test(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+          markFieldInvalid(emailInput, 'Проверьте email: используйте только латинские буквы, без пробелов и кириллицы.');
+          return false;
+        }
+
+        const zip = zipInput ? zipInput.value.trim() : '';
+        if (!/^[0-9A-Za-z\-\s]{3,12}$/.test(zip)) {
+          markFieldInvalid(zipInput, 'Проверьте индекс: укажите от 3 до 12 символов (цифры или латиница).');
+          return false;
+        }
+
+        return true;
+      }
+
       checkoutForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
+
+        clearCheckoutStatus();
 
         const order = buildOrderPayload();
         if (!order) {
-          alert('Ваша корзина пуста.');
+          setCheckoutStatus('error', 'Ваша корзина пуста.');
+          return;
+        }
+
+        if (!validateCheckoutFields(order)) {
           return;
         }
 
@@ -263,7 +351,7 @@
         if (orderItemsField) orderItemsField.value = fullMessage;
         if (orderTotalField) orderTotalField.value = totals.formattedTotal;
 
-        // Visual loading state on button
+        isSubmitting = true;
         if (submitBtn) {
           submitBtn.disabled = true;
           submitBtn.innerHTML = `
@@ -272,29 +360,41 @@
           `;
         }
 
-        const EMAILJS_PUBLIC_KEY = 'ZBY1t1jhJbqinZJYe';
-        const EMAILJS_SERVICE_ID = 'service_u6tcyvm'; 
-        const EMAILJS_TEMPLATE_ID = 'template_t4flego'; 
-
-        const templateParams = {
+        const websiteTrap = document.getElementById('orderWebsiteTrap')?.value || '';
+        const payload = {
           order_id: orderId,
-          customer_name: `${clientFirstName} ${clientLastName}`,
+          customer_name: `${clientFirstName} ${clientLastName}`.trim(),
           customer_email: clientEmail,
-          email: clientEmail, // Added for the TO: {{email}} field
           customer_phone: clientPhone,
-          message: fullMessage
+          message: fullMessage,
+          website: websiteTrap
         };
 
-        try {
-          const response = await emailjs.send(
-            EMAILJS_SERVICE_ID, 
-            EMAILJS_TEMPLATE_ID, 
-            templateParams, 
-            EMAILJS_PUBLIC_KEY
-          );
+        const controller = new AbortController();
+        const slowTimerId = setTimeout(() => {
+          setCheckoutStatus('info', 'Связь медленная, ждём ответ сервера...');
+        }, 5000);
+        const timeoutId = setTimeout(() => controller.abort(), 18000);
 
-          if (response.status === 200) {
-            // Clear cart
+        try {
+          const response = await fetch(ORDER_API_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+
+          let data = null;
+          try {
+            data = await response.json();
+          } catch (_) {
+            data = null;
+          }
+
+          if (response.ok && data && data.ok) {
+            clearCheckoutStatus();
             window.Cart.clearCart();
 
             // Show Success View
@@ -302,19 +402,46 @@
             if (emptyState) emptyState.style.display = 'none';
             if (orderSuccessView) orderSuccessView.style.display = 'block';
 
-            // Scroll to top
             window.scrollTo({ top: 0, behavior: 'smooth' });
-          } else {
-            throw new Error('EmailJS returned status ' + response.status);
+            return;
           }
+
+          const serverError = data && data.error ? data.error : `Ошибка сервера (код ${response.status})`;
+          const err = new Error(serverError);
+          err.httpStatus = response.status;
+          throw err;
         } catch (error) {
           console.error('Submission error:', error);
-          const errorMsg = error.text || error.message || 'Неизвестная ошибка';
-          alert('Ошибка EmailJS: ' + errorMsg + '\n\nУбедитесь, что Service ID, Template ID верны и домен разрешен в настройках EmailJS.');
+          const isTimeout = error && error.name === 'AbortError';
+          const isOffline = !navigator.onLine || (error && error.name === 'TypeError');
+
+          if (isTimeout) {
+            setCheckoutStatus(
+              'warning',
+              'Ответ от сервера не пришёл вовремя. Возможно, заказ уже оформился - проверьте вашу почту (и папку «Спам»). Если письма нет через 1-2 минуты, нажмите «Подтвердить заказ» ещё раз или скопируйте заказ вручную ниже.'
+            );
+          } else if (isOffline) {
+            setCheckoutStatus(
+              'error',
+              'Нет связи с сервером. Проверьте подключение к интернету и попробуйте снова, либо скопируйте заказ вручную ниже.'
+            );
+          } else if (error && error.httpStatus === 429) {
+            setCheckoutStatus('warning', error.message);
+          } else {
+            setCheckoutStatus(
+              'error',
+              (error && error.message) || 'Не удалось отправить заказ. Попробуйте позже или скопируйте заказ вручную ниже.'
+            );
+          }
+
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.innerHTML = `<span>Подтвердить и оформить заказ</span>`;
+            submitBtn.innerHTML = defaultSubmitHtml;
           }
+        } finally {
+          clearTimeout(timeoutId);
+          clearTimeout(slowTimerId);
+          isSubmitting = false;
         }
       });
     }

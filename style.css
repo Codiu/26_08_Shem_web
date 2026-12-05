@@ -3180,6 +3180,12 @@ body.modal-open .floating-cart-widget {
   box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
+.form-input.is-invalid,
+.form-textarea.is-invalid {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+}
+
 .form-row-2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -3497,6 +3503,38 @@ body.modal-open .floating-cart-widget {
 
 .checkout-consent a:hover {
   color: var(--accent-hover);
+}
+
+.checkout-status {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: left;
+  border: 1px solid transparent;
+}
+
+.checkout-status[hidden] {
+  display: none;
+}
+
+.checkout-status.is-info {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0369a1;
+}
+
+.checkout-status.is-warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.checkout-status.is-error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
 }
 
 .checkout-manual-fallback {
