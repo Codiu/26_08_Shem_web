@@ -5,7 +5,7 @@ date: 2026-12-28
 type: video
 category: "Статьи"
 cover: "assets/images/blog/real-rasst.jpg"
-video: "https://vkvideo.ru/video-243856720_456239020?list=ln-xyxk5deuR85QMAwng3"
+video: "https://vk.ru/video_ext.php?oid=-243856720&id=456239020&hash="
 excerpt_separator: <!--more-->
 ---
 
